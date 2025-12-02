@@ -1,0 +1,434 @@
+﻿@page "/daily-report"
+@using CommunityToolkit.Maui.Views
+@using CurrieTechnologies.Razor.SweetAlert2
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using A = Microsoft.Maui.Graphics;
+@using Microsoft.Maui.Graphics.Platform
+@using Newtonsoft.Json
+@using Plugin.Media
+@using Plugin.Media.Abstractions
+@using QMS.Models
+@using QMS.Models.QcModels
+@using QMS.ViewModels
+@using QmsMauiApp.Business
+@using System.Text
+@using QmsMauiApp.Global
+@using QmsMauiApp.Models.QmsModels
+@using QmsMauiApp.XamlPages
+@inject NavigationManager NavLink
+@inject SweetAlertService Swal
+@using QmsMauiApp.Services
+@using System.Globalization
+@using System.Security
+
+<div class="container-fluid p-3" style="background-color: #F5F7FA;">
+
+    <!-- ======================= HEADER ======================= -->
+    <div class="d-flex justify-content-between align-items-center bg-primary text-white p-3 rounded-top shadow-sm">
+        <div>
+            <h4 class="mb-0 fw-bold">BÁO CÁO HẰNG NGÀY</h4>
+            <small>Daily Production Report</small>
+        </div>
+        <button class="btn btn-close btn-close-white" aria-label="Close" @onclick="LinkFunction"></button>
+    </div>
+
+    <div class="row">
+        <div class="col-12 col-lg-4 col-xl-3">
+            <!-- ======================= FILTER SECTION ======================= -->
+            <div class="card shadow-sm mt-3">
+                <div class="card-body">
+                    <h5 class="card-title fw-bold text-secondary-emphasis"><i class="fas fa-filter me-2"></i>BỘ LỌC TÌM KIẾM</h5>
+                    <hr />
+                    <div class="vstack gap-3">
+                        <div>
+                            <label for="dateFrom" class="form-label small">Từ ngày</label>
+                            <input type="date" id="dateFrom" class="form-control" @bind="fromDate" />
+                        </div>
+                        <div>
+                            <label for="dateTo" class="form-label small">Đến ngày</label>
+                            <input type="date" id="dateTo" class="form-control" @bind="toDate" />
+                        </div>
+                        <div>
+                            <label for="factoryPicker" class="form-label small">Xưởng sản xuất</label>
+                            <select id="factoryPicker" class="form-select" @onchange="OnFactoryChanged">
+                                <option value="">Chọn xưởng...</option>
+                                @foreach (var factory in factories)
+                                {
+                                    <option value="@factory.ProductionWorkShop">@factory.ProductionWorkShop</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label for="linePicker" class="form-label small">Chuyền may</label>
+                            <select id="linePicker" class="form-select" @bind="SLine">
+                                <option value="">Chọn chuyền...</option>
+                                @if (lines.Any())
+                                {
+                                    @foreach (var line in lines)
+                                    {
+                                        <option value="@line.SewingLine">@line.SewingLine</option>
+                                    }
+                                }
+                            </select>
+                        </div>
+                        <div class="d-grid">
+                            <button class="btn btn-primary" @onclick="QueryData" disabled="@isLoading">
+                                @if (isLoading)
+                                {
+                                    <span class="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                                    <span class="ms-1">Đang tải...</span>
+                                }
+                                else
+                                {
+                                    <i class="fas fa-search me-2"></i>
+                                
+                                    <span>Truy Vấn</span>
+                                }
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- ======================= SUMMARY STATISTICS ======================= -->
+            <div class="card shadow-sm mt-3">
+                <div class="card-body">
+                    <h5 class="card-title fw-bold text-secondary-emphasis"><i class="fas fa-chart-pie me-2"></i>TỔNG KẾT</h5>
+                    <hr />
+                    <div class="row g-3">
+                        <div class="col-6">
+                            @RenderSummaryCard("Tổng SL", totalQty.ToString("N0"), "PCS", "fa-box", "primary")
+                        </div>
+                        <div class="col-6">
+                            @RenderSummaryCard("Đạt", totalPass.ToString("N0"), "PCS", "fa-check-circle", "success")
+                        </div>
+                        <div class="col-6">
+                            @RenderSummaryCard("Chưa sửa", totalDefect.ToString("N0"), "PCS", "fa-times-circle", "danger")
+                        </div>
+                        <div class="col-6">
+                            @RenderSummaryCard("Tỷ lệ đạt", passPercent, "%", "fa-chart-line", "success")
+                        </div>
+                        <div class="col-6">
+                            @RenderSummaryCard("Tỷ lệ lỗi", defectPercent, "%", "fa-exclamation-triangle", "warning")
+                        </div>
+                        <div class="col-6">
+                            @RenderSummaryCard("Lỗi hôm nay", defectByDay.ToString("N0"), "PCS", "fa-calendar-day", "info")
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-12 col-lg-8 col-xl-9">
+            <!-- ======================= DATA TABLE SECTION ======================= -->
+            <div class="card shadow-sm mt-3">
+                <div class="card-body">
+                    <h5 class="card-title fw-bold text-secondary-emphasis"><i class="fas fa-table me-2"></i>KẾT QUẢ TÌM KIẾM</h5>
+                    <div class="table-responsive mt-3">
+                        <table class="table table-bordered table-hover" style="min-width: 900px;">
+                            <thead class="table-light text-center">
+                                <tr>
+                                    <th>Ngày</th>
+                                    <th>KH</th>
+                                    <th>Mùa</th>
+                                    <th>Tháng</th>
+                                    <th>Mã</th>
+                                    <th>Màu</th>
+                                    <th>Size</th>
+                                    <th>QTY</th>
+                                    <th>Đạt</th>
+                                    <th>Chưa sửa</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @if (isLoading)
+                                {
+                                    <tr><td colspan="10" class="text-center p-5"><span class="spinner-border text-primary"></span></td></tr>
+                                }
+                                else if (!reportData.Any())
+                                {
+                                    <tr><td colspan="10" class="text-center p-5">Không có dữ liệu.</td></tr>
+                                }
+                                else
+                                {
+                                    @foreach (var item in reportData)
+                                    {
+                                        <tr style="background-color:@item.BgColor;">
+                                            <td class="text-center">@item.CreateDated.ToString("yyyy/MM/dd")</td>
+                                            <td>@item.Customer</td>
+                                            <td class="text-center">@item.Season</td>
+                                            <td class="text-center">@item.BuyMonth</td>
+                                            <td>@item.Style</td>
+                                            <td>@item.ColorName</td>
+                                            <td class="text-center">@item.SizeName</td>
+                                            <td class="text-center fw-bold">@item.Qty</td>
+                                            <td class="text-center fw-bold text-success">@item.PassQty</td>
+                                            <td class="text-center fw-bold text-danger">@item.DefectQty</td>
+                                        </tr>
+                                    }
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    <div class="text-center text-muted small mt-2">💡 Vuốt sang trái/phải để xem đầy đủ bảng.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    // ============ KHỞI TẠO AN TOÀN ============
+    private bool isLoading = false;
+    private List<DailyReportView> reportData = new List<DailyReportView>();
+    private List<xFactory> factories = new List<xFactory>();
+    private List<xFactory> lines = new List<xFactory>();
+
+    // Date filters
+    private DateTime fromDate = DateTime.Today;
+    private DateTime toDate = DateTime.Today;
+
+    // Filter values
+    private string SFactory { get; set; }
+    private string SLine { get; set; }
+
+    // Summary properties
+    private int totalQty = 0;
+    private int totalPass = 0;
+    private int totalDefect = 0;
+    private string passPercent = "0.00";
+    private string defectPercent = "0.00";
+    private int defectByDay = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            Console.WriteLine("=== OnInitializedAsync START ===");
+
+            // Khởi tạo giá trị mặc định
+            SFactory = ObjClass.WorkingFactory ?? "";
+            SLine = ObjClass.WorkingLine ?? "";
+
+            Console.WriteLine($"Working Site: {ObjClass.WorkingSite}");
+            Console.WriteLine($"Working Factory: {SFactory}");
+            Console.WriteLine($"Working Line: {SLine}");
+            Console.WriteLine($"API URL: {ApiUrls.qmsApiUrl}");
+
+            await LoadFactories();
+
+            Console.WriteLine("=== OnInitializedAsync END ===");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"!!! ERROR in OnInitializedAsync: {ex.Message}");
+            Console.WriteLine($"Stack Trace: {ex.StackTrace}");
+        }
+    }
+
+    private async Task LoadFactories()
+    {
+        try
+        {
+            Console.WriteLine("=== LoadFactories START ===");
+
+            using (var client = new HttpClient { BaseAddress = new Uri(ApiUrls.qmsApiUrl) })
+            {
+                var apiUrl = $"/qc/master/GetFactories/{ObjClass.WorkingSite}";
+                Console.WriteLine($"API URL: {apiUrl}");
+
+                var result = await client.GetAsync(apiUrl);
+
+                Console.WriteLine($"Response Status: {result.StatusCode}");
+
+                if (result.IsSuccessStatusCode)
+                {
+                    var content = await result.Content.ReadAsStringAsync();
+                    Console.WriteLine($"Response Length: {content?.Length ?? 0}");
+
+                    if (!string.IsNullOrWhiteSpace(content))
+                    {
+                        var fts = JsonConvert.DeserializeObject<List<xFactory>>(content);
+                        if (fts != null)
+                        {
+                            factories = fts;
+                            Console.WriteLine($"✓ Loaded {factories.Count} factories");
+                        }
+                    }
+                }
+                else
+                {
+                    var errorContent = await result.Content.ReadAsStringAsync();
+                    Console.WriteLine($"✗ API Error: {errorContent}");
+                }
+            }
+
+            Console.WriteLine("=== LoadFactories END ===");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"!!! ERROR in LoadFactories: {ex.Message}");
+            Console.WriteLine($"Stack Trace: {ex.StackTrace}");
+        }
+    }
+
+    private async Task OnFactoryChanged(ChangeEventArgs e)
+    {
+        try
+        {
+            Console.WriteLine("=== OnFactoryChanged START ===");
+
+            SFactory = e.Value?.ToString() ?? "";
+            lines = new();
+            SLine = "";
+
+            Console.WriteLine($"Selected Factory: {SFactory}");
+
+            if (!string.IsNullOrEmpty(SFactory))
+            {
+                using (var client = new HttpClient { BaseAddress = new Uri(ApiUrls.qmsApiUrl) })
+                {
+                    var api = $"/qc/master/GetSewLines?site={ObjClass.WorkingSite}&fty={SFactory}";
+                    Console.WriteLine($"API URL: {api}");
+
+                    var response = await client.GetAsync(api);
+                    Console.WriteLine($"Response Status: {response.StatusCode}");
+
+                    if (response.IsSuccessStatusCode)
+                    {
+                        var content = await response.Content.ReadAsStringAsync();
+                        if (!string.IsNullOrWhiteSpace(content))
+                        {
+                            var resultLine = JsonConvert.DeserializeObject<List<xFactory>>(content);
+                            if (resultLine != null && resultLine.Count > 0)
+                            {
+                                lines = resultLine;
+                                Console.WriteLine($"✓ Loaded {lines.Count} lines");
+                            }
+                        }
+                    }
+                    else
+                    {
+                        var errorContent = await response.Content.ReadAsStringAsync();
+                        Console.WriteLine($"✗ API Error: {errorContent}");
+                    }
+                }
+            }
+
+            StateHasChanged();
+            Console.WriteLine("=== OnFactoryChanged END ===");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"!!! ERROR in OnFactoryChanged: {ex.Message}");
+            Console.WriteLine($"Stack Trace: {ex.StackTrace}");
+        }
+    }
+
+    private async Task QueryData()
+    {
+        isLoading = true;
+        reportData = new();
+        StateHasChanged();
+
+        try
+        {
+            Console.WriteLine("=== QueryData START ===");
+
+            using (var client = new HttpClient { BaseAddress = new Uri(ApiUrls.qmsApiUrl) })
+            {
+                var api = $"/qc/report/DailyReport?fd={fromDate:yyyy-MM-dd}&td={toDate:yyyy-MM-dd}&site={ObjClass.WorkingSite}&fty={SFactory}&line={SLine}";
+                Console.WriteLine($"API URL: {api}");
+
+                var response = await client.GetAsync(api.Replace(" ", "%20"));
+                Console.WriteLine($"Response Status: {response.StatusCode}");
+
+                if (response.IsSuccessStatusCode)
+                {
+                    var content = await response.Content.ReadAsStringAsync();
+                    Console.WriteLine($"Response Length: {content?.Length ?? 0}");
+
+                    if (!string.IsNullOrWhiteSpace(content))
+                    {
+                        var data = JsonConvert.DeserializeObject<List<DailyReportView>>(content);
+                        if (data != null && data.Any())
+                        {
+                            for (int i = 0; i < data.Count; i++)
+                            {
+                                data[i].BgColor = (i % 2 > 0) ? "#F6E1C3" : "White";
+                            }
+                            reportData = data;
+                            Console.WriteLine($"✓ Loaded {reportData.Count} records");
+                        }
+                    }
+                }
+                else
+                {
+                    var errorContent = await response.Content.ReadAsStringAsync();
+                    Console.WriteLine($"✗ API Error: {errorContent}");
+                }
+            }
+
+            Console.WriteLine("=== QueryData END ===");
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"!!! ERROR in QueryData: {ex.Message}");
+            Console.WriteLine($"Stack Trace: {ex.StackTrace}");
+        }
+        finally
+        {
+            CalculateAndDisplaySummary();
+            isLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private void CalculateAndDisplaySummary()
+    {
+        try
+        {
+            if (reportData.Any())
+            {
+                totalQty = reportData.Sum(x => (int)x.Qty);
+                totalPass = reportData.Sum(x => (int)x.PassQty);
+                totalDefect = reportData.Sum(x => (int)x.DefectQty);
+                defectByDay = (int)reportData.Sum(x => x.DefectPerDay);
+
+                passPercent = (totalQty > 0) ? ((double)totalPass / totalQty).ToString("P2") : "0.00 %";
+                defectPercent = (totalQty > 0) ? ((double)defectByDay / totalQty).ToString("P2") : "0.00 %";
+
+                Console.WriteLine($"Summary: Qty={totalQty}, Pass={totalPass}, Defect={totalDefect}");
+            }
+            else
+            {
+                totalQty = totalPass = totalDefect = defectByDay = 0;
+                passPercent = defectPercent = "0.00 %";
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"!!! ERROR in CalculateAndDisplaySummary: {ex.Message}");
+        }
+    }
+    public void LinkFunction()
+    {
+        //NavLink.NavigateTo("/dailyreport");
+        NavLink.NavigateTo("/function");
+    }
+    // ============ RENDER FRAGMENT METHOD ============
+    private RenderFragment RenderSummaryCard(string title, string value, string unit, string icon, string colorClass) =>
+    @<div class="card shadow-sm h-100 border-start border-5 border-@colorClass">
+        <div class="card-body p-2">
+            <div class="d-flex align-items-center">
+                <div class="flex-shrink-0">
+                    <i class="fas @icon fa-2x text-@colorClass text-opacity-50"></i>
+                </div>
+                <div class="flex-grow-1 ms-2">
+                    <div class="text-@colorClass small fw-bold text-uppercase">@title</div>
+                    <div class="h5 mb-0 fw-bold">@value <small class="text-muted">@unit</small></div>
+                </div>
+            </div>
+        </div>
+    </div>;
+}

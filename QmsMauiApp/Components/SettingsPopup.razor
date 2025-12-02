@@ -1,0 +1,288 @@
+﻿@using CommunityToolkit.Maui.Views
+@using QmsMauiApp.Models
+@using QmsMauiApp.Services
+@using CurrieTechnologies.Razor.SweetAlert2
+@inject SweetAlertService Swal
+@inject ISettingsService SettingsService
+
+<div class="popup-overlay">
+    <div class="popup-container">
+        <div class="popup-header">
+            <h4>Cấu Hình Server</h4>
+            <button type="button" class="btn-close" @onclick="ClosePopup">×</button>
+        </div>
+
+        <div class="popup-body">
+            <EditForm Model="@configModel" OnValidSubmit="SaveConfiguration">
+                <DataAnnotationsValidator />
+
+                <div class="form-group">
+                    <label class="form-label">EIP Server URL:</label>
+                    <input class="form-control" @bind-value="configModel.EipUrl" placeholder="http://eip.qve.com.vn:9999" />
+                    <ValidationMessage For="@(() => configModel.EipUrl)" />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">QVN Server URL:</label>
+                    <input class="form-control" @bind-value="configModel.QvnUrl" placeholder="http://cloud.qve.com.vn:7070/api" />
+                    <ValidationMessage For="@(() => configModel.QvnUrl)" />
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">QVL Server URL:</label>
+                    <input class="form-control" @bind-value="configModel.QvlUrl" placeholder="http://192.168.1.20:5000/api" />
+                    <ValidationMessage For="@(() => configModel.QvlUrl)" />
+                </div>
+
+                <div class="popup-footer">
+                    <button type="button" class="btn btn-secondary" @onclick="ResetToDefault">
+                        <i class="fa fa-refresh"></i> Khôi Phục Mặc Định
+                    </button>
+                    <button type="submit" class="btn btn-primary">
+                        <i class="fa fa-save"></i> Lưu Cấu Hình
+                    </button>
+                    <button type="button" class="btn btn-danger" @onclick="ClosePopup">
+                        <i class="fa fa-times"></i> Đóng
+                    </button>
+                </div>
+            </EditForm>
+        </div>
+    </div>
+</div>
+
+<style>
+    .popup-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-color: rgba(0, 0, 0, 0.5);
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        z-index: 1000;
+    }
+
+    .popup-container {
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        width: 90%;
+        max-width: 500px;
+        max-height: 90vh;
+        overflow-y: auto;
+    }
+
+    .popup-header {
+        padding: 1rem;
+        border-bottom: 1px solid #dee2e6;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        background-color: #f8f9fa;
+        border-radius: 8px 8px 0 0;
+    }
+
+        .popup-header h4 {
+            margin: 0;
+            color: #495057;
+        }
+
+    .btn-close {
+        background: none;
+        border: none;
+        font-size: 1.5rem;
+        cursor: pointer;
+        color: #6c757d;
+        padding: 0;
+        width: 30px;
+        height: 30px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+        .btn-close:hover {
+            color: #dc3545;
+        }
+
+    .popup-body {
+        padding: 1.5rem;
+    }
+
+    .form-group {
+        margin-bottom: 1rem;
+    }
+
+    .form-label {
+        font-weight: 600;
+        color: #495057;
+        margin-bottom: 0.5rem;
+        display: block;
+    }
+
+    .form-control {
+        width: 100%;
+        padding: 0.5rem;
+        border: 1px solid #ced4da;
+        border-radius: 4px;
+        font-size: 1rem;
+    }
+
+        .form-control:focus {
+            outline: none;
+            border-color: #007bff;
+            box-shadow: 0 0 0 0.2rem rgba(0, 123, 255, 0.25);
+        }
+
+    .popup-footer {
+        display: flex;
+        gap: 0.5rem;
+        justify-content: flex-end;
+        flex-wrap: wrap;
+        margin-top: 1.5rem;
+    }
+
+    .btn {
+        padding: 0.5rem 1rem;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 0.9rem;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+    }
+
+    .btn-primary {
+        background-color: #007bff;
+        color: white;
+    }
+
+        .btn-primary:hover {
+            background-color: #0056b3;
+        }
+
+    .btn-secondary {
+        background-color: #6c757d;
+        color: white;
+    }
+
+        .btn-secondary:hover {
+            background-color: #545b62;
+        }
+
+    .btn-danger {
+        background-color: #dc3545;
+        color: white;
+    }
+
+        .btn-danger:hover {
+            background-color: #c82333;
+        }
+</style>
+
+@code {
+    private ServerConfigModel configModel = new();
+
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnConfigSaved { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCurrentSettings();
+    }
+
+    private async Task LoadCurrentSettings()
+    {
+        configModel.EipUrl = await SettingsService.GetSettingAsync("QmsApiUrl", "http://eip.qve.com.vn:9999");
+        configModel.QvnUrl = await SettingsService.GetSettingAsync("ApiLocal", "http://cloud.qve.com.vn:7070/api");
+        configModel.QvlUrl = await SettingsService.GetSettingAsync("ApiLocalLA", "http://192.168.1.20:5000/api");
+    }
+
+    private async Task SaveConfiguration()
+    {
+        try
+        {
+            // Validate URLs
+            if (!IsValidUrl(configModel.EipUrl) || !IsValidUrl(configModel.QvnUrl) || !IsValidUrl(configModel.QvlUrl))
+            {
+                await ShowSweetAlertAsync("Lỗi!", "Vui lòng nhập địa chỉ URL hợp lệ.", SweetAlertIcon.Error);
+                return;
+            }
+
+            // Save to preferences
+            await SettingsService.SetSettingAsync("QmsApiUrl", configModel.EipUrl);
+            await SettingsService.SetSettingAsync("ApiLocal", configModel.QvnUrl);
+            await SettingsService.SetSettingAsync("ApiLocalLA", configModel.QvlUrl);
+
+            // Update AppSettings
+            AppSettings.QmsApiUrl = configModel.EipUrl;
+            AppSettings.ApiLocal = configModel.QvnUrl;
+            AppSettings.ApiLocalLA = configModel.QvlUrl;
+            await AppSettings.SaveSettingsAsync();
+
+            await ShowSweetAlertAsync("Thành Công!", "Cấu hình đã được lưu thành công.", SweetAlertIcon.Success);
+
+            // Notify parent component
+            await OnConfigSaved.InvokeAsync();
+            await ClosePopup();
+        }
+        catch (Exception ex)
+        {
+            await ShowSweetAlertAsync("Lỗi!", $"Không thể lưu cấu hình: {ex.Message}", SweetAlertIcon.Error);
+        }
+    }
+
+    private async Task ResetToDefault()
+    {
+        var result = await Swal.FireAsync(new SweetAlertOptions
+        {
+            Title = "Xác Nhận!",
+            Text = "Bạn có chắc chắn muốn khôi phục cấu hình mặc định?",
+            Icon = SweetAlertIcon.Question,
+            ShowCancelButton = true,
+            ConfirmButtonText = "Có",
+            CancelButtonText = "Không"
+        });
+
+        if (result.IsConfirmed)
+        {
+            configModel.EipUrl = "http://eip.qve.com.vn:9999";
+            configModel.QvnUrl = "http://cloud.qve.com.vn:7070/api";
+            configModel.QvlUrl = "http://192.168.1.20:5000/api";
+            StateHasChanged();
+        }
+    }
+
+    private async Task ClosePopup()
+    {
+        await OnClose.InvokeAsync();
+    }
+
+    private bool IsValidUrl(string url)
+    {
+        return !string.IsNullOrWhiteSpace(url) &&
+               (url.StartsWith("http://") || url.StartsWith("https://")) &&
+               Uri.TryCreate(url, UriKind.Absolute, out _);
+    }
+
+    private async Task ShowSweetAlertAsync(string title, string text, SweetAlertIcon icon)
+    {
+        await Swal.FireAsync(new SweetAlertOptions
+        {
+            Title = title,
+            Text = text,
+            Icon = icon,
+            ConfirmButtonText = "OK"
+        });
+    }
+
+    public class ServerConfigModel
+    {
+        public string EipUrl { get; set; } = string.Empty;
+        public string QvnUrl { get; set; } = string.Empty;
+        public string QvlUrl { get; set; } = string.Empty;
+    }
+}

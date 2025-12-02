@@ -1,0 +1,270 @@
+﻿@page "/settingqms"
+@using CurrieTechnologies.Razor.SweetAlert2
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using QMS.Models
+@using QmsMauiApp.Business
+@inject NavigationManager NavLink
+@inject SweetAlertService Swal
+
+<style>
+    html, body {
+        height: 100%;
+    }
+
+    .loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+    }
+</style>
+
+@if (isLoading)
+{
+    <div class="loading-overlay">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Đang tải...</span>
+        </div>
+    </div>
+}
+
+<div class="vh-100 d-flex justify-content-center align-items-center">
+    <div class="col-lg-6 col-md-6 col-sm-12 col-12">
+        <div class="card">
+            <div class="card-header text-center">
+                <NavLink class="nav-link">
+                    <img class="logo-img" src="../assets/images/qmslogo.png" alt="logo" @onclick="GoBack">
+                </NavLink>
+                <span class="splash-description">Work Place</span>
+            </div>
+            <div class="card-body">
+                <select class="form-select form-control form-control-lg" aria-label="Default select example" @onchange='SetLocation'>
+                    @foreach (var item in _xSite)
+                    {
+                        <option value="@item.FactoryName" selected="@(_site == item.FactoryName)">
+                            @item.FactoryName
+                        </option>
+                    }
+                </select>
+                <br />
+                <select class="form-select form-control form-control-lg" aria-label="Default select example" @bind="@Factory">
+                    @foreach (var item in _xFactories)
+                    {
+                        <option value="@item.ProductionWorkShop" selected="@(Factory == item.ProductionWorkShop)">
+                            @item.ProductionWorkShop
+                        </option>
+                    }
+                </select>
+                <br />
+                <select class="form-select form-control form-control-lg" aria-label="Default select example" @bind="@_line">
+                    @foreach (var item in _xLines)
+                    {
+                        <option value="@item.SewingLine" selected="@(_line == item.SewingLine)">
+                            @item.SewingLine
+                        </option>
+                    }
+                </select>
+                <br />
+                <div>
+                    <button class="btn btn-primary btn-lg btn-block" @onclick="() => LinkFunc()">Lưu</button>
+                </div>
+                <br />
+                <div>
+                    <button class="btn btn-primary btn-lg btn-block" @onclick="GoBack">Quay Lại</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    public QmsSettingBusiness qmsSetting = new QmsSettingBusiness();
+    public QmsQcJobBusiness qcJobBusiness = new QmsQcJobBusiness();
+
+    private bool isLoading = false;
+
+    public string _site { get; set; } = Global.ObjClass.WorkingSite;
+    private string _factory { get; set; } = Global.ObjClass.WorkingFactory;
+    private string Factory
+    {
+        get => _factory;
+        set
+        {
+            _factory = value;
+            SetFactory(_factory);
+        }
+    }
+
+    public string _line { get; set; } = Global.ObjClass.WorkingLine;
+
+    public List<xFactory> _xSite = new List<xFactory>();
+    public List<xFactory> _xFactories = new List<xFactory>();
+    public List<xFactory> _xLines = new List<xFactory>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        _xSite = await qmsSetting.GetSites();
+
+        if (_xSite?.Any() == true)
+        {
+            _site ??= _xSite[0].FactoryName;
+            Global.ObjClass.WorkingSite = _site;
+
+            _xFactories = await qmsSetting.GetFactories(_site);
+            if (_xFactories?.Any() == true)
+            {
+                _factory ??= _xFactories[0].ProductionWorkShop;
+                Global.ObjClass.WorkingFactory = _factory;
+
+                _xLines = await qmsSetting.GetSewLines(_site, _factory);
+                if (_xLines?.Any() == true)
+                {
+                    _line ??= _xLines[0].SewingLine;
+                    Global.ObjClass.WorkingLine = _line;
+                }
+            }
+        }
+
+        App.Current.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>()
+            .UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
+    }
+
+    public void GoBack()
+    {
+        NavLink.NavigateTo("/");
+    }
+
+    public async Task LinkFunc()
+    {
+        isLoading = true;
+        StateHasChanged();
+
+        try
+        {
+            var result = await qmsSetting.SaveWorkPlace(_site, _factory, _line);
+
+            if (result?.ToString() == "Ok")
+            {
+                // Thử lấy styles với retry logic
+                await LoadStylesWithRetry();
+
+                // Kiểm tra nếu vẫn không có styles sau khi retry
+                if (Global.ObjClass.ListStyles == null || Global.ObjClass.ListStyles.Count == 0)
+                {
+                    isLoading = false; // Tắt loading trước khi hiển thị alert
+                    StateHasChanged();
+
+                    var alertOptions = new SweetAlertOptions
+                    {
+                        Title = "Thông Báo!",
+                        Text = "Không tìm thấy kế hoạch. Hàng vớt, hàng trễ kế hoạch. Sắp chuyền sai hoặc Mã hàng quá hạn",
+                        Icon = SweetAlertIcon.Warning,
+                        CancelButtonText = "Đóng"
+                    };
+                    await Swal.FireAsync(alertOptions);
+                    return; // Dừng lại, không navigate
+                }
+
+                // Nếu có styles thì set thông tin và navigate
+                Global.ObjClass.PlanNo = Global.ObjClass.ListStyles[0].PlanNo;
+                Global.ObjClass.Style = Global.ObjClass.ListStyles[0].Style;
+
+                isLoading = false;
+                StateHasChanged();
+                NavLink.NavigateTo("/function");
+            }
+            else
+            {
+                isLoading = false; // Tắt loading trước khi hiển thị alert
+                StateHasChanged();
+
+                var alertOptions = new SweetAlertOptions
+                {
+                    Title = result?.ToString() == "NotFound" ? "Thông Báo!" : "Lỗi!",
+                    Text = result?.ToString() == "NotFound" ? "Chọn thông tin xưởng" : result?.ToString(),
+                    Icon = result?.ToString() == "NotFound" ? SweetAlertIcon.Warning : SweetAlertIcon.Error,
+                    CancelButtonText = "Đóng"
+                };
+                await Swal.FireAsync(alertOptions);
+            }
+        }
+        catch (Exception ex)
+        {
+            isLoading = false; // Đảm bảo tắt loading trong mọi trường hợp
+            StateHasChanged();
+
+            var alertOptions = new SweetAlertOptions
+            {
+                Title = "Lỗi!",
+                Text = $"Có lỗi xảy ra: {ex.Message}",
+                Icon = SweetAlertIcon.Error,
+                CancelButtonText = "Đóng"
+            };
+            await Swal.FireAsync(alertOptions);
+        }
+    }
+
+    private async Task LoadStylesWithRetry()
+    {
+        const int maxRetries = 2;
+        const int retryDelayMs = 500;
+
+        Global.ObjClass.ListStyles = await qcJobBusiness.GetStyle(_line);
+
+        // Retry logic nếu không lấy được styles
+        if (Global.ObjClass.ListStyles == null || Global.ObjClass.ListStyles.Count == 0)
+        {
+            for (int i = 0; i < maxRetries; i++)
+            {
+                await Task.Delay(retryDelayMs);
+                Global.ObjClass.ListStyles = await qcJobBusiness.GetStyle(_line);
+
+                // Nếu đã có styles thì thoát khỏi loop
+                if (Global.ObjClass.ListStyles != null && Global.ObjClass.ListStyles.Count > 0)
+                    break;
+            }
+        }
+    }
+
+    public async void SetLocation(ChangeEventArgs args)
+    {
+        _site = args.Value?.ToString();
+        Global.ObjClass.WorkingSite = _site;
+
+        _xFactories = await qmsSetting.GetFactories(_site);
+        if (_xFactories?.Any() == true)
+        {
+            _factory = _xFactories[0].ProductionWorkShop;
+            Global.ObjClass.WorkingFactory = _factory;
+
+            _xLines = await qmsSetting.GetSewLines(_site, _factory);
+            if (_xLines?.Any() == true)
+            {
+                _line = _xLines[0].SewingLine;
+                Global.ObjClass.WorkingLine = _line;
+            }
+        }
+        StateHasChanged();
+    }
+
+    public async void SetFactory(string value)
+    {
+        _factory = value;
+        Global.ObjClass.WorkingFactory = _factory;
+
+        _xLines = await qmsSetting.GetSewLines(_site, _factory);
+        if (_xLines?.Any() == true)
+        {
+            _line = _xLines[0].SewingLine;
+            Global.ObjClass.WorkingLine = _line;
+        }
+
+        StateHasChanged();
+    }
+}

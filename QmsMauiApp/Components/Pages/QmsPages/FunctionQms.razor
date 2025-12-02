@@ -1,0 +1,391 @@
+﻿﻿
+@page "/function"
+@using CommunityToolkit.Maui.Views
+@using CurrieTechnologies.Razor.SweetAlert2
+@using Microsoft.Maui.Controls.PlatformConfiguration.AndroidSpecific
+@using QMS.Models
+@using QmsMauiApp.Business
+@using QmsMauiApp.XamlPages
+@inject NavigationManager NavLink
+@inject SweetAlertService Swal
+
+<style>
+    html,
+    body {
+        
+        height: 100%;
+    }
+</style>
+<style>
+    .loading-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 9999;
+    }
+</style>
+@if (isLoading)
+{
+    <div class="loading-overlay">
+        <div class="spinner-border text-primary" role="status">
+            <span class="visually-hidden">Đang tải...</span>
+        </div>
+    </div>
+}
+<div class="vh-100 d-flex justify-content-center align-items-center">
+    <div class="col-lg-6 col-md-6 col-sm-12 col-12">
+        <div class="card">
+            <div class="card-header text-center">
+                <NavLink class="nav-link">
+                    <img class="logo-img" src="../assets/images/qmslogo.png" alt="logo">
+                </NavLink>
+                <span class="splash-description">Chức Năng</span>
+            </div>
+            <div class="card-body">
+                @* <div>
+                    <button class="btn btn-primary btn-lg btn-block" style="display:none; background-color: #007bff;">Thành Phẩm</button>
+                </div><br /> *@
+                <div>
+                    <button class="btn btn-primary btn-lg btn-block" @onclick="LinkQcJob" style="display:@button_qcJob; background-color: #28a745">Công việc QC (TP)</button>
+                </div><br />
+                <div>
+                    <button class="btn btn-primary btn-lg btn-block" @onclick="LinkQcSemiJob" style="display:@button_qcJob; background-color: darkcyan">Công việc QC (Bán TP)</button>
+                </div><br />
+                <div>
+                    <button class="btn btn-primary btn-lg btn-block" @onclick="LinkQcReCheck" style="background-color: LightGray;">Qc kiểm lại QC (TP) </button>
+                </div><br />
+                <div>
+                    <button class="btn btn-primary btn-lg btn-block" @onclick="LinkQcReCheckSemi" style="background-color: darkgray;">Qc kiểm lại (Bán TP)</button>
+                </div><br />
+                <div>
+                    <button class="btn btn-primary btn-lg btn-block" @onclick="LinkSwRepair" style="display:@button_repair; background-color: #ffc107;">Chuyền may sửa hàng</button>
+                </div><br />
+                @* <div>
+                    <button class="btn btn-primary btn-lg btn-block" @onclick="LinkDailyReport" style="display:@button_report; background-color:#dc3545;">Báo biểu hằng ngày</button>
+                </div><br /> *@
+                <div>
+                    <button class="btn btn-primary btn-lg btn-block" @onclick="LinkDefectFilter" style="background:#333333;">QC Lọc hàng sửa (Coding)</button>
+                </div><br />
+                <div>
+                    <button class="btn btn-primary btn-lg btn-block" @onclick="LinkNewReport" style="background-color: coral;">Báo Biểu</button>
+                </div><br />
+            </div>
+            
+        </div>
+    </div>
+</div>
+
+
+@code {
+    private bool isLoading = false;
+    public string button_swOutput { get; set; } = "none";
+    public string button_qcJob { get; set; } = "none";
+    public string button_reCheck { get; set; } = "none";
+    public string button_repair { get; set; } = "none";
+    public string button_report { get; set; } = "none";
+
+    protected override async Task OnInitializedAsync()
+    {
+        //CheckPermit();
+        button_swOutput = "block";
+        button_qcJob = "block";
+        button_reCheck = "block";
+        button_report = "block";
+        button_repair = "block";
+        App.Current.On<Microsoft.Maui.Controls.PlatformConfiguration.Android>().UseWindowSoftInputModeAdjust(WindowSoftInputModeAdjust.Resize);
+    }
+    public void CheckPermit()
+    {
+        if (Global.ObjClass.Permisions == null)
+        {
+            button_swOutput = "block";
+            button_qcJob = "block";
+            button_reCheck = "block";
+            button_report = "block";
+        }
+        else
+        {
+            foreach (var per in Global.ObjClass.Permisions)
+            {
+                if (per.Menu_id.Equals(359))
+                {
+                    button_swOutput = "block";
+                }
+                if (per.Menu_id.Equals(360))
+                {
+                    button_qcJob = "block";
+                    button_reCheck = "block";
+                }
+                if (per.Menu_id.Equals(368))
+                {
+                    button_report = "block";
+                }
+                if (per.Menu_id.Equals(361))
+                {
+                    button_repair = "block";
+                }
+            }
+        }
+        
+    }
+    public void LinkQcJob()
+    {
+        isLoading = true; // Hiển thị loading
+        NavLink.NavigateTo("/qcjob");
+        isLoading = false; // Hiển thị loading
+    }
+    public void LinkQcSemiJob()
+    {
+            isLoading = true; // Hiển thị loading
+        NavLink.NavigateTo("/qcjob-semi");
+            isLoading = false; // Hiển thị loading
+    }
+
+    public void LinkDefectFilter()
+    {
+        isLoading = true; // Hiển thị loading
+        NavLink.NavigateTo("/defectfilter");
+        isLoading = false; // Hiển thị loading
+    }
+    public void LinkNewReport()
+    {
+        //NavLink.NavigateTo("/dailyreport");
+        NavLink.NavigateTo("/daily-report");
+    }
+    public async void LinkQcReCheck()
+    {
+        //isLoading = true; // Hiển thị loading
+        var data = await App.Current.MainPage.ShowPopupAsync(new ScanQrDefect("recheck"));
+        isLoading = false;
+        if (data==null)
+        {
+            isLoading = false; // Hiển thị loading
+            StateHasChanged();
+        }
+        else
+        {
+            if (data.Equals("wrongQR"))
+            {
+                    isLoading = false; // Hiển thị loading
+                await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Thông báo!",
+                        Text = "Sai mã Qrcode",
+                        Icon = SweetAlertIcon.Warning,
+                        CancelButtonText = "Đóng"
+                    });
+                NavLink.NavigateTo("/recheck");
+            }
+            else
+            {
+                if (data.Equals("LinkDefect"))
+                {
+                        isLoading = false; // Hiển thị loading
+                    await Swal.FireAsync(new SweetAlertOptions
+                        {
+                            Title = "Thông báo!",
+                            Text = "Áo này chưa bắt lỗi",
+                            Icon = SweetAlertIcon.Warning,
+                            CancelButtonText = "Đóng"
+                        });
+                    NavLink.NavigateTo("/qcjob");
+                }
+                else
+                {
+                    if (data.Equals("recheck"))
+                    {
+                            isLoading = false; // Hiển thị loading
+                        NavLink.NavigateTo("/recheck");
+                    }
+                    else
+                    {
+                        if (data.Equals("FailDetail"))
+                        {
+                                isLoading = false; // Hiển thị loading
+                            await Swal.FireAsync(new SweetAlertOptions
+                                {
+                                    Title = "Thông báo!",
+                                    Text = "API Insert to DetailQcQrCode fail",
+                                    Icon = SweetAlertIcon.Error,
+                                    CancelButtonText = "Đóng"
+                                });
+                        }
+                        else
+                        {
+                                isLoading = false; // Hiển thị loading
+                            await Swal.FireAsync(new SweetAlertOptions
+                                {
+                                    Title = "Thông báo!",
+                                    Text = Global.ObjClass.errorMes,
+                                    Icon = SweetAlertIcon.Error,
+                                    CancelButtonText = "Đóng"
+                                });
+                        }
+                    }
+
+                }
+
+            }
+        }
+        isLoading = false; // Hiển thị loading
+        StateHasChanged();
+    }
+
+    public async void LinkQcReCheckSemi()
+    {
+        //isLoading = true; // Hiển thị loading
+        var data = await App.Current.MainPage.ShowPopupAsync(new ScanQrDefect("recheck-semi"));
+        isLoading = false;
+        if (data == null)
+        {
+            isLoading = false; // Hiển thị loading
+            StateHasChanged();
+        }
+        else
+        {
+            if (data.Equals("wrongQR"))
+            {
+                isLoading = false; // Hiển thị loading
+                await Swal.FireAsync(new SweetAlertOptions
+                {
+                    Title = "Thông báo!",
+                    Text = "Sai mã Qrcode",
+                    Icon = SweetAlertIcon.Warning,
+                    CancelButtonText = "Đóng"
+                });
+                NavLink.NavigateTo("/recheck-semi");
+            }
+            else
+            {
+                if (data.Equals("LinkDefect"))
+                {
+                    isLoading = false; // Hiển thị loading
+                    await Swal.FireAsync(new SweetAlertOptions
+                    {
+                        Title = "Thông báo!",
+                        Text = "Áo này chưa bắt lỗi",
+                        Icon = SweetAlertIcon.Warning,
+                        CancelButtonText = "Đóng"
+                    });
+                    NavLink.NavigateTo("/qcjob");
+                }
+                else
+                {
+                    if (data.Equals("recheck-semi"))
+                    {
+                        isLoading = false; // Hiển thị loading
+                        NavLink.NavigateTo("/recheck-semi");
+                    }
+                    else
+                    {
+                        if (data.Equals("FailDetail"))
+                        {
+                            isLoading = false; // Hiển thị loading
+                            await Swal.FireAsync(new SweetAlertOptions
+                            {
+                                Title = "Thông báo!",
+                                Text = "API Insert to DetailQcQrCode fail",
+                                Icon = SweetAlertIcon.Error,
+                                CancelButtonText = "Đóng"
+                            });
+                        }
+                        else
+                        {
+                            isLoading = false; // Hiển thị loading
+                            await Swal.FireAsync(new SweetAlertOptions
+                            {
+                                Title = "Thông báo!",
+                                Text = Global.ObjClass.errorMes,
+                                Icon = SweetAlertIcon.Error,
+                                CancelButtonText = "Đóng"
+                            });
+                        }
+                    }
+
+                }
+
+            }
+        }
+        isLoading = false; // Hiển thị loading
+        StateHasChanged();
+    }
+
+    public async void LinkSwRepair()
+    {
+        var data = await App.Current.MainPage.ShowPopupAsync(new ScanQrDefect("recheck"));
+        if (data == null)
+        {
+            isLoading = false; // Hiển thị loading
+            StateHasChanged();
+        }
+        else
+        {
+            if (data.Equals("recheck"))
+            {
+                NavLink.NavigateTo("/sewing");
+            }
+            else
+            {
+                if (data.Equals("wrongQR"))
+                {
+                    await Swal.FireAsync(new SweetAlertOptions
+                        {
+                            Title = "Thông báo!",
+                            Text = "Sai mã Qrcode",
+                            Icon = SweetAlertIcon.Warning,
+                            CancelButtonText = "Đóng"
+                        });
+                }
+                else
+                {
+                    if (data.Equals("LinkDefect"))
+                    {
+                        await Swal.FireAsync(new SweetAlertOptions
+                            {
+                                Title = "Thông báo!",
+                                Text = "Áo này chưa bắt lỗi",
+                                Icon = SweetAlertIcon.Warning,
+                                CancelButtonText = "Đóng"
+                            });
+                    }
+                    else
+                    {
+                        if (data.Equals("FailDetail"))
+                        {
+                            await Swal.FireAsync(new SweetAlertOptions
+                                {
+                                    Title = "Thông báo!",
+                                    Text = "API Insert to DetailQcQrCode fail",
+                                    Icon = SweetAlertIcon.Error,
+                                    CancelButtonText = "Đóng"
+                                });
+                        }
+                        else
+                        {
+                            await Swal.FireAsync(new SweetAlertOptions
+                                {
+                                    Title = "Thông báo!",
+                                    Text = Global.ObjClass.errorMes,
+                                    Icon = SweetAlertIcon.Error,
+                                    CancelButtonText = "Đóng"
+                                });
+                        }
+                    }
+
+                }
+            }
+        }
+        isLoading = false; // Hiển thị loading
+        StateHasChanged();
+    }
+    // public async void LinkDailyReport()
+    // {
+    //     await App.Current.MainPage.Navigation.PushModalAsync(new DailyReportPage());
+    // }
+}
